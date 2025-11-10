@@ -9,12 +9,14 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { trpc } from "@/lib/trpc";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { Loader2, Languages, MapPin, Sparkles } from "lucide-react";
+import { Loader2, Languages, MapPin, Sparkles, Upload, User } from "lucide-react";
 import { Link } from "wouter";
 
 export default function Profile() {
   const { user } = useAuth();
   const [isTranslating, setIsTranslating] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   
   const { data: profile, refetch: refetchProfile } = trpc.profile.get.useQuery();
   const { data: allHobbies } = trpc.hobby.list.useQuery();
@@ -24,6 +26,7 @@ export default function Profile() {
   const setHobbies = trpc.hobby.setUserHobbies.useMutation();
   const translateBio = trpc.translation.translateBio.useMutation();
   const updateTranslations = trpc.translation.updateProfileTranslations.useMutation();
+  const uploadAvatar = trpc.profile.uploadAvatar.useMutation();
 
   const [formData, setFormData] = useState({
     userType: "japanese" as "japanese" | "international",
@@ -42,6 +45,9 @@ export default function Profile() {
 
   useEffect(() => {
     if (profile) {
+      if (profile.profileImageUrl) {
+        setAvatarPreview(profile.profileImageUrl);
+      }
       setFormData({
         userType: profile.userType,
         nationality: profile.nationality || "",
@@ -71,6 +77,49 @@ export default function Profile() {
       setSelectedHobbies(userHobbies.map(h => h.id));
     }
   }, [userHobbies]);
+
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      toast.error("画像ファイルを選択してください");
+      return;
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("ファイルサイズは5MB以下にしてください");
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      // Convert to base64
+      const reader = new FileReader();
+      reader.onload = async (event) => {
+        const imageData = event.target?.result as string;
+        setAvatarPreview(imageData);
+
+        // Upload to server
+        const result = await uploadAvatar.mutateAsync({
+          imageData,
+          fileName: file.name,
+        });
+
+        if (result.success) {
+          toast.success("プロフィール写真をアップロードしました!");
+          refetchProfile();
+        }
+      };
+      reader.readAsDataURL(file);
+    } catch (error) {
+      toast.error("アップロードに失敗しました");
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
   const handleTranslate = async () => {
     if (!formData.bio.trim()) {
@@ -198,6 +247,41 @@ export default function Profile() {
               <CardTitle>基本情報 / Basic Information</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              {/* Profile Photo */}
+              <div className="flex flex-col items-center gap-4 pb-6 border-b">
+                <div className="relative">
+                  <div className="w-32 h-32 rounded-full overflow-hidden bg-gray-200 flex items-center justify-center">
+                    {avatarPreview ? (
+                      <img src={avatarPreview} alt="Profile" className="w-full h-full object-cover" />
+                    ) : (
+                      <User className="w-16 h-16 text-gray-400" />
+                    )}
+                  </div>
+                  {isUploading && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 rounded-full">
+                      <Loader2 className="w-8 h-8 text-white animate-spin" />
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <Label htmlFor="avatar-upload" className="cursor-pointer">
+                    <div className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors">
+                      <Upload className="w-4 h-4" />
+                      <span>プロフィール写真をアップロード / Upload Photo</span>
+                    </div>
+                  </Label>
+                  <input
+                    id="avatar-upload"
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAvatarChange}
+                    className="hidden"
+                    disabled={isUploading}
+                  />
+                  <p className="text-xs text-gray-500 text-center mt-2">最大5MBまで / Max 5MB</p>
+                </div>
+              </div>
+
               <div>
                 <Label htmlFor="userType">ユーザータイプ / User Type</Label>
                 <Select

@@ -97,6 +97,39 @@ export const appRouter = router({
 
   // Profile management
   profile: router({
+    uploadAvatar: protectedProcedure
+      .input(z.object({
+        imageData: z.string(), // base64 encoded image
+        fileName: z.string(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error("Database not available");
+        
+        // Convert base64 to buffer
+        const base64Data = input.imageData.replace(/^data:image\/\w+;base64,/, "");
+        const buffer = Buffer.from(base64Data, 'base64');
+        
+        // Generate unique filename
+        const timestamp = Date.now();
+        const extension = input.fileName.split('.').pop() || 'jpg';
+        const uniqueFileName = `avatar-${ctx.user.id}-${timestamp}.${extension}`;
+        
+        // Upload to S3 using storage helper
+        const { storagePut } = await import("./_core/storage");
+        const result = await storagePut(uniqueFileName, buffer, `image/${extension}`);
+        
+        // Update profile with new avatar URL
+        await db
+          .update(profiles)
+          .set({
+            profileImageUrl: result.url,
+            updatedAt: new Date(),
+          })
+          .where(eq(profiles.userId, ctx.user.id));
+        
+        return { success: true, avatarUrl: result.url };
+      }),
     get: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("Database not available");

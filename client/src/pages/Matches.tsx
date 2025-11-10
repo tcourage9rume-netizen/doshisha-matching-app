@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { trpc } from "@/lib/trpc";
 import { Link } from "wouter";
-import { Users, MapPin, Heart } from "lucide-react";
+import { Users, MapPin, Heart, User as UserIcon } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Matches() {
@@ -70,8 +70,17 @@ export default function Matches() {
             matches.map((match) => (
               <Card key={match.userId} className="hover:shadow-lg transition-shadow">
                 <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <CardTitle>User #{match.userId}</CardTitle>
+                  <div className="flex items-center gap-3 mb-3">
+                    <div className="w-12 h-12 rounded-full overflow-hidden bg-gray-200 flex items-center justify-center flex-shrink-0">
+                      {match.profile?.profileImageUrl ? (
+                        <img src={match.profile.profileImageUrl} alt="Profile" className="w-full h-full object-cover" />
+                      ) : (
+                        <UserIcon className="w-6 h-6 text-gray-400" />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <CardTitle>User #{match.userId}</CardTitle>
+                    </div>
                     {match.isNearby && (
                       <Badge variant="default" className="bg-green-500">
                         <MapPin className="h-3 w-3 mr-1" />
